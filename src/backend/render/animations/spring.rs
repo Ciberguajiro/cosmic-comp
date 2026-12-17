@@ -136,3 +136,68 @@ impl Spring {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spring(damping_ratio: f64, stiffness: f64, epsilon: f64) -> Spring {
+        Spring {
+            from: 0.0,
+            to: 1.0,
+            initial_velocity: 0.0,
+            params: SpringParams::new(damping_ratio, stiffness, epsilon),
+        }
+    }
+
+    #[test]
+    fn starts_at_from_and_ends_near_to() {
+        let spring = spring(1.0, 100.0, 0.0001);
+        assert!((spring.value_at(Duration::ZERO) - spring.from).abs() < 1e-12);
+        let duration = spring.duration();
+        assert!(duration > Duration::ZERO && duration < Duration::from_secs(10));
+        assert!((spring.value_at(duration) - spring.to).abs() < 0.01);
+    }
+
+    #[test]
+    fn underdamped_and_overdamped_are_finite() {
+        let under = spring(0.5, 100.0, 0.0001);
+        let under_duration = under.duration();
+        assert!(under_duration > Duration::ZERO && under_duration < Duration::from_secs(10));
+        assert!((under.value_at(Duration::ZERO) - under.from).abs() < 1e-12);
+        assert!((under.value_at(under_duration) - under.to).abs() < 0.01);
+
+        let over = spring(2.0, 100.0, 0.001);
+        let over_duration = over.duration();
+        assert!(over_duration > Duration::ZERO && over_duration < Duration::from_secs(10));
+        assert!((over.value_at(over_duration) - over.to).abs() < 0.01);
+    }
+
+    #[test]
+    fn invalid_parameters_are_clamped() {
+        let params = SpringParams::new(-1.0, -5.0, -0.1);
+        assert_eq!(params.mass, 1.0);
+        assert_eq!(params.damping, 0.0);
+        assert_eq!(params.stiffness, 0.0);
+        assert_eq!(params.epsilon, 0.0);
+
+        let spring = Spring {
+            from: 0.0,
+            to: 1.0,
+            initial_velocity: 0.0,
+            params,
+        };
+        assert_eq!(spring.duration(), Duration::MAX);
+    }
+
+    #[test]
+    fn initial_velocity_changes_early_position() {
+        let zero = spring(0.5, 100.0, 0.0001);
+        let moving = Spring {
+            initial_velocity: 2.0,
+            ..zero
+        };
+        let t = Duration::from_millis(10);
+        assert!(moving.value_at(t) > zero.value_at(t));
+    }
+}
